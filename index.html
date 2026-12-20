@@ -1,438 +1,512 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ru">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Stories</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     :root {
-      --bg: #0f0f12;
-      --card: #18181d;
-      --border: #2c2c34;
-      --text: #f2f2f5;
-      --muted: #9b9ba6;
-      --accent: #3b82f6;
-      --danger: #991b1b;
+      --bg: #0c1118;
+      --card: #151d28;
+      --border: #2a3a4f;
+      --text: #f2f6fa;
+      --muted: #98a8bc;
+      --accent: #58a6ff;
+      --danger: #c94a5a;
     }
+
     * { box-sizing: border-box; }
+
     body {
       margin: 0;
-      padding: 16px;
       font-family: system-ui, -apple-system, sans-serif;
-      background: var(--bg);
+      background: radial-gradient(circle at top, #17263a 0%, var(--bg) 60%);
       color: var(--text);
-      max-width: 720px;
-      margin-inline: auto;
+      min-height: 100vh;
     }
-    h1, h2, h3, h4, p { margin: 0; }
+
+    /* Новогодняя гирлянда сверху */
+    .garland {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      justify-content: space-around;
+      padding: 0 8px 8px;
+      pointer-events: none;
+      background: linear-gradient(to bottom, rgba(12, 17, 24, 0.92), rgba(12, 17, 24, 0));
+    }
+
+    .bulb {
+      width: 10px;
+      height: 14px;
+      border-radius: 50% 50% 45% 45%;
+      position: relative;
+      transform-origin: top center;
+      animation: bulbSwing 2.4s ease-in-out infinite;
+    }
+
+    .bulb::before {
+      content: "";
+      position: absolute;
+      top: -5px;
+      left: 3px;
+      width: 4px;
+      height: 5px;
+      background: #334155;
+      border-radius: 1px;
+    }
+
+    .bulb:nth-child(4n+1) { background: #ff5c77; box-shadow: 0 0 10px #ff5c77; }
+    .bulb:nth-child(4n+2) { background: #ffd166; box-shadow: 0 0 10px #ffd166; animation-delay: .4s; }
+    .bulb:nth-child(4n+3) { background: #4ade80; box-shadow: 0 0 10px #4ade80; animation-delay: .8s; }
+    .bulb:nth-child(4n)   { background: #60a5fa; box-shadow: 0 0 10px #60a5fa; animation-delay: 1.2s; }
+
+    @keyframes bulbSwing {
+      0%, 100% { transform: rotate(-6deg); opacity: .85; }
+      50% { transform: rotate(6deg); opacity: 1; }
+    }
+
+    /* Слой снега */
+    .snow-layer {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 5;
+      overflow: hidden;
+      display: none;
+    }
+
+    body.snow-active .snow-layer { display: block; }
+
+    .snowflake {
+      position: absolute;
+      top: -20px;
+      color: rgba(255, 255, 255, 0.85);
+      user-select: none;
+      animation: fallSnow linear infinite;
+    }
+
+    @keyframes fallSnow {
+      0% { transform: translate3d(0, -20px, 0); }
+      100% { transform: translate3d(var(--drift, 24px), 105vh, 0); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .bulb, .snowflake { animation: none; }
+    }
+
+    .app {
+      position: relative;
+      z-index: 10;
+      max-width: 680px;
+      margin: 0 auto;
+      padding: 8px 14px 48px;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 26px;
+      letter-spacing: -0.02em;
+    }
+
+    .btn {
+      padding: 8px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: transparent;
+      color: #08111d;
+      font-weight: 600;
+    }
+
+    .btn-danger {
+      background: rgba(201, 74, 90, 0.18);
+      border-color: rgba(201, 74, 90, 0.55);
+      color: #ff9aa6;
+    }
+
     .card {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 14px;
       padding: 14px;
       margin-bottom: 14px;
+      box-shadow: 0 0 0 1px rgba(140, 200, 255, 0.06), 0 10px 24px rgba(0, 0, 0, 0.28);
     }
-    .stack > * + * { margin-top: 10px; }
-    .row {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-    .between { justify-content: space-between; }
-    input, textarea, select, button {
+
+    input, textarea, select {
       width: 100%;
       padding: 10px 12px;
       border-radius: 10px;
       border: 1px solid var(--border);
-      background: #111115;
+      background: #0e141d;
       color: var(--text);
-      font-size: 15px;
+      font-size: 14px;
+      margin-bottom: 10px;
     }
-    textarea { resize: vertical; min-height: 96px; }
-    button {
-      background: var(--accent);
-      border: none;
-      font-weight: 600;
-      cursor: pointer;
+
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+    .story-head {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 8px;
     }
-    button.secondary { background: #2b2b33; width: auto; padding: 7px 12px; font-size: 13px; }
-    button.danger { background: var(--danger); width: auto; padding: 7px 12px; font-size: 13px; }
+
     .avatar {
       width: 38px;
       height: 38px;
       border-radius: 50%;
       object-fit: cover;
-      background: #2b2b33;
-      flex-shrink: 0;
+      background: #223042;
     }
-    .muted { color: var(--muted); font-size: 13px; }
+
+    .muted { color: var(--muted); font-size: 12px; }
+    .badges { margin-left: auto; display: flex; gap: 6px; }
     .badge {
-      padding: 2px 8px;
+      font-size: 11px;
+      padding: 3px 8px;
       border-radius: 999px;
-      font-size: 12px;
-      background: #26262f;
-      color: #d4d4de;
+      border: 1px solid var(--border);
+      color: var(--muted);
     }
-    .nsfw-blur {
-      filter: blur(9px);
-      user-select: none;
-      transition: filter 0.2s ease;
+
+    .spoiler-box {
+      padding: 10px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.04);
+      margin: 8px 0;
     }
-    .error { color: #ff7b7b; font-size: 14px; }
-    .ok { color: #6ee7b7; font-size: 14px; }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(0, 0, 0, 0.7);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-backdrop.open { display: flex; }
   </style>
 </head>
 <body>
-  <div class="row between" style="margin-bottom: 14px;">
-    <h2>Stories</h2>
-    <span class="muted">без ссылок • 18+ под спойлером</span>
+  <div class="garland" aria-hidden="true">
+    <span class="bulb"></span><span class="bulb"></span><span class="bulb"></span><span class="bulb"></span>
+    <span class="bulb"></span><span class="bulb"></span><span class="bulb"></span><span class="bulb"></span>
+    <span class="bulb"></span><span class="bulb"></span><span class="bulb"></span><span class="bulb"></span>
   </div>
 
-  <!-- Авторизация по нику + PIN -->
-  <section id="authCard" class="card stack">
-    <h3>Вход или регистрация</h3>
-    <input id="nickInput" placeholder="Никнейм (от 2 символов)" maxlength="32" />
-    <input id="pinInput" type="password" placeholder="PIN-код (от 4 символов)" maxlength="32" />
-    <label class="muted">Аватарка (необязательно)</label>
-    <input id="avatarInput" type="file" accept="image/*" />
-    <button id="authBtn" type="button">Войти / Создать профиль</button>
-    <div id="authMsg" class="error"></div>
-  </section>
+  <div id="snowLayer" class="snow-layer" aria-hidden="true"></div>
 
-  <!-- Панель текущего профиля -->
-  <section id="profileCard" class="card stack" style="display:none;">
-    <div class="row between">
-      <div class="row">
-        <img id="myAvatar" class="avatar" src="" alt="avatar" />
-        <div>
-          <div id="myNick" style="font-weight:700;"></div>
-          <div id="myStatus" class="muted"></div>
-        </div>
+  <div class="app">
+    <header>
+      <h1>Stories ❄️</h1>
+      <button id="snowToggle" class="btn" type="button">❄️ Снег: вкл</button>
+    </header>
+
+    <section class="card" id="authBox">
+      <div id="authStatus" class="muted" style="margin-bottom:8px;">Гость</div>
+      <div id="authForm">
+        <input id="nickInput" placeholder="Ник" autocomplete="username" />
+        <input id="pinInput" type="password" placeholder="PIN-код" autocomplete="current-password" />
+        <input id="avatarInput" type="file" accept="image/*" />
+        <button id="loginBtn" class="btn btn-primary" type="button">Войти / Создать профиль</button>
       </div>
-      <button id="logoutBtn" class="secondary" type="button">Выйти</button>
-    </div>
-    <div id="banBanner" class="error"></div>
-  </section>
+      <div id="loggedInBar" class="row" style="display:none;">
+        <strong id="currentNick"></strong>
+        <button id="logoutBtn" class="btn" type="button">Выйти</button>
+      </div>
+    </section>
 
-  <!-- Форма публикации истории -->
-  <section id="composerCard" class="card stack" style="display:none;">
-    <h3>Опубликовать историю</h3>
-    <input id="titleInput" placeholder="Заголовок (без ссылок)" maxlength="120" />
-    <textarea id="bodyInput" placeholder="Текст истории (ссылки запрещены)"></textarea>
-    <div class="row">
-      <select id="kindInput" style="flex:1; min-width:150px;">
-        <option value="real">Реальная история</option>
-        <option value="fake">Выдуманная история</option>
+    <section class="card" id="postBox" style="display:none;">
+      <input id="titleInput" placeholder="Заголовок истории" />
+      <textarea id="bodyInput" rows="4" placeholder="Текст истории..."></textarea>
+      <div class="row">
+        <select id="kindInput" style="max-width:180px;margin:0;">
+          <option value="real">Реальная</option>
+          <option value="fiction">Выдуманная</option>
+        </select>
+        <label class="muted"><input id="nsfwInput" type="checkbox" style="width:auto;margin:0 4px 0 0;" /> 18+</label>
+        <button id="publishBtn" class="btn btn-primary" type="button">Опубликовать</button>
+      </div>
+    </section>
+
+    <main id="feed"></main>
+  </div>
+
+  <!-- Модалка причины жалобы -->
+  <div id="reportModal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="card" style="width:100%;max-width:420px;margin:0;">
+      <h3 style="margin:0 0 10px;">Причина жалобы</h3>
+      <select id="reportReason">
+        <option value="links_ads">Ссылки / реклама</option>
+        <option value="spam">Спам / бессмыслица</option>
+        <option value="harm">Жесть / запрещёнка</option>
+        <option value="unmarked_18">Не отмечено как 18+</option>
       </select>
-      <label class="row muted" style="cursor:pointer;">
-        <input id="nsfwInput" type="checkbox" style="width:auto; margin:0;" />
-        <span>18+ спойлер</span>
-      </label>
+      <textarea id="reportNote" rows="2" placeholder="Комментарий (необязательно)"></textarea>
+      <div class="row">
+        <button id="sendReportBtn" class="btn btn-danger" type="button">Отправить</button>
+        <button id="cancelReportBtn" class="btn" type="button">Отмена</button>
+      </div>
     </div>
-    <button id="publishBtn" type="button">Опубликовать</button>
-    <div id="postMsg" class="error"></div>
-  </section>
-
-  <!-- Лента -->
-  <main id="feed" class="stack"></main>
+  </div>
 
   <script>
-    // Вставь сюда полный Publishable key из Supabase (вместо многоточия)
-    const SUPABASE_URL = 'https://sphwhkkiudcqmabacjry.supabase.co';
-    const SUPABASE_ANON_KEY = 'sb_publishable_90hhDw_SFAfi2X17GIUlZA_h_ZRIF7_';
-
+    // ВСТАВЬ СЮДА СВОИ ДАННЫЕ SUPABASE
+    const SUPABASE_URL = "https://sphwhkkiudcqmabacjry.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_90hhDw_SFAfi2X17GIUlZA_h_ZRIF7_";
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-    const LINK_RE = /(https?:\/\/|www\.|t\.me\/|vk\.com\/|discord\.gg\/|[a-z0-9-]+\.(ru|com|net|org|io|gg|me|xyz|shop|tv|pro)\b)/i;
-    const HARM_RE = /(наркот|закладк|героин|мефедрон|спайс|теракт|взрывчат|бомб|расстрел|суицид)/i;
-
     let currentProfile = null;
-    const revealedStories = new Set();
+    let pendingReportStoryId = null;
+    const revealedSpoilers = new Set();
 
-    const normalizeNick = (nick) => nick.trim().toLowerCase();
-
-    async function hashPin(salt, pin) {
-      const data = new TextEncoder().encode(`${salt}:${pin}`);
-      const digest = await crypto.subtle.digest('SHA-256', data);
-      return Array.from(new Uint8Array(digest))
-        .map((b) => b.toString(16).padStart(2, '0'))
-        .join('');
+    function escapeHtml(str) {
+      return String(str ?? "").replace(/[&<>"']/g, (ch) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[ch]));
     }
 
-    function isBanned(profile) {
-      return Boolean(profile && profile.banned_until && new Date(profile.banned_until) > new Date());
+    async function hashPin(pin) {
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(pin));
+      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
     }
 
-    async function uploadAvatar(nickKey, file) {
-      const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
-      const path = `${nickKey}_${Date.now()}.${ext}`;
-      const { error } = await sb.storage.from('avatars').upload(path, file, { upsert: true });
-      if (error) throw error;
-      return sb.storage.from('avatars').getPublicUrl(path).data.publicUrl;
+    function renderAuth() {
+      const logged = Boolean(currentProfile);
+      document.getElementById("authForm").style.display = logged ? "none" : "block";
+      document.getElementById("loggedInBar").style.display = logged ? "flex" : "none";
+      document.getElementById("postBox").style.display = logged ? "block" : "none";
+      document.getElementById("authStatus").textContent = logged ? "Профиль активен" : "Войдите, чтобы публиковать и удалять свои посты";
+      if (logged) document.getElementById("currentNick").textContent = currentProfile.nick;
     }
 
-    function renderAuthState() {
-      const loggedIn = Boolean(currentProfile);
-      const banned = isBanned(currentProfile);
+    document.getElementById("loginBtn").addEventListener("click", async () => {
+      const nick = document.getElementById("nickInput").value.trim();
+      const pin = document.getElementById("pinInput").value.trim();
+      const nickKey = nick.toLowerCase();
+      if (!nick || pin.length < 4) return alert("Введите ник и PIN (от 4 символов).");
 
-      document.getElementById('authCard').style.display = loggedIn ? 'none' : 'grid';
-      document.getElementById('profileCard').style.display = loggedIn ? 'grid' : 'none';
-      document.getElementById('composerCard').style.display = loggedIn && !banned ? 'grid' : 'none';
+      const pinHash = await hashPin(pin);
+      const { data: existing, error } = await sb.from("profiles").select("*").eq("nick_key", nickKey).maybeSingle();
+      if (error) return alert("Ошибка входа: " + error.message);
 
-      if (!loggedIn) return;
-
-      document.getElementById('myNick').textContent = currentProfile.nick;
-      document.getElementById('myStatus').textContent = `@${currentProfile.nick_key}`;
-      document.getElementById('myAvatar').src = currentProfile.avatar_url || '';
-      document.getElementById('banBanner').textContent = banned
-        ? `Аккаунт временно заблокирован до ${new Date(currentProfile.banned_until).toLocaleString('ru-RU')}`
-        : '';
-    }
-
-    document.getElementById('authBtn').addEventListener('click', async () => {
-      const msg = document.getElementById('authMsg');
-      msg.textContent = '';
-
-      const nick = document.getElementById('nickInput').value.trim();
-      const pin = document.getElementById('pinInput').value;
-      const file = document.getElementById('avatarInput').files[0];
-
-      if (nick.length < 2 || pin.length < 4) {
-        msg.textContent = 'Ник должен быть от 2 символов, а PIN — от 4.';
-        return;
+      if (existing) {
+        if (existing.pin_hash !== pinHash) return alert("Неверный PIN-код.");
+        currentProfile = existing;
+      } else {
+        const { data: created, error: insErr } = await sb
+          .from("profiles")
+          .insert({ nick, nick_key: nickKey, pin_hash: pinHash })
+          .select()
+          .single();
+        if (insErr) return alert("Не удалось создать профиль: " + insErr.message);
+        currentProfile = created;
       }
 
-      const nickKey = normalizeNick(nick);
-
-      try {
-        const { data: existing, error: fetchErr } = await sb
-          .from('profiles')
-          .select('*')
-          .eq('nick_key', nickKey)
-          .maybeSingle();
-        if (fetchErr) throw fetchErr;
-
-        if (existing) {
-          const checkHash = await hashPin(existing.salt, pin);
-          if (checkHash !== existing.pin_hash) {
-            msg.textContent = 'Неверный PIN-код.';
-            return;
-          }
-          if (file) {
-            const avatarUrl = await uploadAvatar(nickKey, file);
-            const { data: updated, error: updErr } = await sb
-              .from('profiles')
-              .update({ avatar_url: avatarUrl })
-              .eq('nick_key', nickKey)
-              .select()
-              .single();
-            if (updErr) throw updErr;
-            currentProfile = updated;
-          } else {
-            currentProfile = existing;
-          }
-        } else {
-          const salt = crypto.randomUUID().replace(/-/g, '').slice(0, 12);
-          const pinHash = await hashPin(salt, pin);
-          const avatarUrl = file ? await uploadAvatar(nickKey, file) : null;
-
-          const { data: created, error: insErr } = await sb
-            .from('profiles')
-            .insert({
-              nick_key: nickKey,
-              nick,
-              salt,
-              pin_hash: pinHash,
-              avatar_url: avatarUrl
-            })
-            .select()
-            .single();
-          if (insErr) throw insErr;
-          currentProfile = created;
-        }
-
-        localStorage.setItem('stories_nick_key', nickKey);
-        renderAuthState();
-        await loadFeed();
-      } catch (err) {
-        msg.textContent = err.message || 'Ошибка входа.';
-      }
-    });
-
-    document.getElementById('logoutBtn').addEventListener('click', async () => {
-      currentProfile = null;
-      localStorage.removeItem('stories_nick_key');
-      renderAuthState();
+      localStorage.setItem("stories_profile_id", currentProfile.id);
+      renderAuth();
       await loadFeed();
     });
 
-    document.getElementById('publishBtn').addEventListener('click', async () => {
-      const msg = document.getElementById('postMsg');
-      msg.className = 'error';
-      msg.textContent = '';
+    document.getElementById("logoutBtn").addEventListener("click", () => {
+      currentProfile = null;
+      localStorage.removeItem("stories_profile_id");
+      renderAuth();
+      loadFeed();
+    });
 
-      if (!currentProfile || isBanned(currentProfile)) return;
+    document.getElementById("publishBtn").addEventListener("click", async () => {
+      if (!currentProfile) return alert("Сначала войдите.");
+      const title = document.getElementById("titleInput").value.trim();
+      const body = document.getElementById("bodyInput").value.trim();
+      const kind = document.getElementById("kindInput").value;
+      const is18 = document.getElementById("nsfwInput").checked;
+      if (!title || !body) return alert("Заполните заголовок и текст.");
 
-      const title = document.getElementById('titleInput').value.trim();
-      const body = document.getElementById('bodyInput').value.trim();
-      const kind = document.getElementById('kindInput').value;
-      const isNsfw = document.getElementById('nsfwInput').checked;
-
-      if (!title || !body) {
-        msg.textContent = 'Заполни заголовок и текст.';
-        return;
-      }
-      if (LINK_RE.test(title) || LINK_RE.test(body)) {
-        msg.textContent = 'Ссылки запрещены.';
-        return;
-      }
-      if (HARM_RE.test(title) || HARM_RE.test(body)) {
-        msg.textContent = 'Публикация заблокирована правилами безопасности.';
-        return;
-      }
-
-      const { error } = await sb.from('stories').insert({
-        author_key: currentProfile.nick_key,
+      const { error } = await sb.from("stories").insert({
+        author_id: currentProfile.id,
+        author_nick: currentProfile.nick,
+        author_avatar: currentProfile.avatar_url || null,
         title,
         body,
         kind,
-        is_nsfw: isNsfw
+        is_18: is18,
+        likes: 0
       });
+      if (error) return alert("Ошибка публикации: " + error.message);
 
-      if (error) {
-        msg.textContent = error.message;
-        return;
-      }
-
-      document.getElementById('titleInput').value = '';
-      document.getElementById('bodyInput').value = '';
-      document.getElementById('nsfwInput').checked = false;
-      msg.className = 'ok';
-      msg.textContent = 'История опубликована.';
+      document.getElementById("titleInput").value = "";
+      document.getElementById("bodyInput").value = "";
+      document.getElementById("nsfwInput").checked = false;
       await loadFeed();
     });
 
     async function loadFeed() {
-      const feed = document.getElementById('feed');
+      const feed = document.getElementById("feed");
       const { data: stories, error } = await sb
-        .from('stories')
-        .select('*, profiles!stories_author_key_fkey(nick, avatar_url, banned_until)')
-        .order('created_at', { ascending: false })
-        .limit(50);
+        .from("stories")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(40);
 
       if (error) {
-        feed.innerHTML = `<div class="card error">${escapeHtml(error.message)}</div>`;
+        feed.innerHTML = `<div class="card muted">Не удалось загрузить ленту: ${escapeHtml(error.message)}</div>`;
         return;
       }
 
-      if (!stories || stories.length === 0) {
-        feed.innerHTML = `<div class="card muted">Пока нет историй. Будь первым.</div>`;
-        return;
-      }
-
-      feed.innerHTML = stories.map((story) => {
-        const blurred = story.is_nsfw && !revealedStories.has(story.id);
-        const likes = Array.isArray(story.likes) ? story.likes : [];
-        const liked = currentProfile && likes.includes(currentProfile.nick_key);
-        const authorNick = story.profiles?.nick || story.author_key;
-
+      feed.innerHTML = (stories || []).map((s) => {
+        const isOwner = currentProfile && s.author_id === currentProfile.id;
+        const hidden18 = s.is_18 && !revealedSpoilers.has(s.id);
         return `
-          <article class="card stack">
-            <div class="row between">
-              <div class="row">
-                <img class="avatar" src="${escapeAttr(story.profiles?.avatar_url || '')}" alt="" />
-                <div>
-                  <div style="font-weight:600;">${escapeHtml(authorNick)}</div>
-                  <div class="muted">${new Date(story.created_at).toLocaleString('ru-RU')}</div>
-                </div>
+          <article class="card" data-id="${escapeHtml(s.id)}">
+            <div class="story-head">
+              ${s.author_avatar ? `<img class="avatar" src="${escapeHtml(s.author_avatar)}" alt="" />` : `<div class="avatar"></div>`}
+              <div>
+                <div><strong>${escapeHtml(s.author_nick || "Аноним")}</strong></div>
+                <div class="muted">${new Date(s.created_at).toLocaleString("ru-RU")}</div>
               </div>
-              <div class="row">
-                <span class="badge">${story.kind === 'real' ? 'Реальная' : 'Выдуманная'}</span>
-                ${story.is_nsfw ? '<span class="badge">18+</span>' : ''}
+              <div class="badges">
+                <span class="badge">${s.kind === "fiction" ? "Выдуманная" : "Реальная"}</span>
+                ${s.is_18 ? `<span class="badge">18+</span>` : ""}
               </div>
             </div>
-
-            <h4>${escapeHtml(story.title)}</h4>
-            <p class="${blurred ? 'nsfw-blur' : ''}" style="white-space:pre-wrap; line-height:1.45;">${escapeHtml(story.body)}</p>
-
+            <h3 style="margin:6px 0;">${escapeHtml(s.title)}</h3>
+            ${
+              hidden18
+                ? `<div class="spoiler-box"><button class="btn" data-reveal="${escapeHtml(s.id)}" type="button">Открыть 18+</button></div>`
+                : `<p style="white-space:pre-line;margin:8px 0 12px;">${escapeHtml(s.body)}</p>`
+            }
             <div class="row">
-              ${story.is_nsfw
-                ? `<button class="secondary" type="button" onclick="toggleSpoiler('${escapeAttr(story.id)}')">${blurred ? 'Открыть 18+' : 'Скрыть'}</button>`
-                : ''}
-              <button class="secondary" type="button" onclick="toggleLike('${escapeAttr(story.id)}')">${liked ? '♥' : '♡'} ${likes.length}</button>
-              <button class="danger" type="button" onclick="reportStory('${escapeAttr(story.id)}')">Жалоба</button>
+              <button class="btn" data-like="${escapeHtml(s.id)}" type="button">♡ ${s.likes ?? 0}</button>
+              <button class="btn btn-danger" data-report="${escapeHtml(s.id)}" type="button">Жалоба</button>
+              ${isOwner ? `<button class="btn btn-danger" data-delete="${escapeHtml(s.id)}" type="button">Удалить</button>` : ""}
             </div>
           </article>
         `;
-      }).join('');
+      }).join("");
     }
 
-    window.toggleSpoiler = async (id) => {
-      if (revealedStories.has(id)) revealedStories.delete(id);
-      else revealedStories.add(id);
-      await loadFeed();
-    };
+    document.getElementById("feed").addEventListener("click", async (e) => {
+      const revealBtn = e.target.closest("[data-reveal]");
+      if (revealBtn) {
+        revealedSpoilers.add(revealBtn.dataset.reveal);
+        return loadFeed();
+      }
 
-    window.toggleLike = async (id) => {
-      if (!currentProfile) {
-        alert('Сначала войди в профиль.');
+      const likeBtn = e.target.closest("[data-like]");
+      if (likeBtn) {
+        const id = likeBtn.dataset.like;
+        const current = Number(likeBtn.textContent.replace(/\D+/g, "")) || 0;
+        await sb.from("stories").update({ likes: current + 1 }).eq("id", id);
+        return loadFeed();
+      }
+
+      const reportBtn = e.target.closest("[data-report]");
+      if (reportBtn) {
+        pendingReportStoryId = reportBtn.dataset.report;
+        document.getElementById("reportModal").classList.add("open");
         return;
       }
-      const { data: story, error } = await sb.from('stories').select('likes').eq('id', id).single();
-      if (error) return alert(error.message);
 
-      const set = new Set(Array.isArray(story.likes) ? story.likes : []);
-      if (set.has(currentProfile.nick_key)) set.delete(currentProfile.nick_key);
-      else set.add(currentProfile.nick_key);
-
-      const { error: updErr } = await sb
-        .from('stories')
-        .update({ likes: Array.from(set) })
-        .eq('id', id);
-      if (updErr) return alert(updErr.message);
-      await loadFeed();
-    };
-
-    window.reportStory = async (storyId) => {
-      if (!currentProfile) {
-        alert('Сначала войди в профиль.');
-        return;
+      const delBtn = e.target.closest("[data-delete]");
+      if (delBtn && currentProfile) {
+        if (!confirm("Удалить эту историю?")) return;
+        const { error } = await sb
+          .from("stories")
+          .delete()
+          .eq("id", delBtn.dataset.delete)
+          .eq("author_id", currentProfile.id);
+        if (error) return alert("Не удалось удалить: " + error.message);
+        await loadFeed();
       }
-      const { error } = await sb.from('reports').insert({
-        story_id: storyId,
-        reporter_key: currentProfile.nick_key,
-        reason: 'rules'
+    });
+
+    document.getElementById("cancelReportBtn").addEventListener("click", () => {
+      pendingReportStoryId = null;
+      document.getElementById("reportModal").classList.remove("open");
+    });
+
+    document.getElementById("sendReportBtn").addEventListener("click", async () => {
+      if (!pendingReportStoryId) return;
+      const reason = document.getElementById("reportReason").value;
+      const note = document.getElementById("reportNote").value.trim();
+
+      const { error } = await sb.from("reports").insert({
+        story_id: pendingReportStoryId,
+        reason,
+        note: note || null,
+        reporter_nick: currentProfile?.nick || null
       });
-      if (error) {
-        alert(error.code === '23505' ? 'Ты уже жаловался на эту историю.' : error.message);
-      } else {
-        alert('Жалоба отправлена.');
+      if (error) return alert("Ошибка отправки жалобы: " + error.message);
+
+      document.getElementById("reportNote").value = "";
+      pendingReportStoryId = null;
+      document.getElementById("reportModal").classList.remove("open");
+      alert("Жалоба отправлена.");
+    });
+
+    // Снег с сохранением состояния
+    (() => {
+      const layer = document.getElementById("snowLayer");
+      const btn = document.getElementById("snowToggle");
+      if (!layer || !btn) return;
+
+      const KEY = "stories_snow_v1";
+      const count = window.innerWidth < 600 ? 22 : 40;
+      for (let i = 0; i < count; i++) {
+        const flake = document.createElement("span");
+        flake.className = "snowflake";
+        flake.textContent = i % 3 === 0 ? "❄" : "•";
+        flake.style.left = Math.random() * 100 + "%";
+        flake.style.fontSize = (10 + Math.random() * 10) + "px";
+        flake.style.opacity = (0.35 + Math.random() * 0.55).toFixed(2);
+        flake.style.animationDuration = (7 + Math.random() * 9) + "s";
+        flake.style.animationDelay = (-Math.random() * 10) + "s";
+        flake.style.setProperty("--drift", ((Math.random() - 0.5) * 80).toFixed(0) + "px");
+        layer.appendChild(flake);
       }
-    };
 
-    function escapeHtml(str) {
-      return String(str).replace(/[&<>"']/g, (ch) => ({
-        '&': '&amp;',
-        '<': '&lt;',
-        '>': '&gt;',
-        '"': '&quot;',
-        "'": '&#39;'
-      }[ch]));
-    }
+      function applySnow(on) {
+        document.body.classList.toggle("snow-active", on);
+        btn.textContent = on ? "❄️ Снег: вкл" : "❄️ Снег: выкл";
+        localStorage.setItem(KEY, on ? "1" : "0");
+      }
 
-    function escapeAttr(str) {
-      return escapeHtml(str).replace(/`/g, '&#96;');
-    }
+      const saved = localStorage.getItem(KEY);
+      applySnow(saved === null ? true : saved === "1");
+      btn.addEventListener("click", () => applySnow(!document.body.classList.contains("snow-active")));
+    })();
 
     (async () => {
-      const savedKey = localStorage.getItem('stories_nick_key');
-      if (savedKey) {
-        const { data } = await sb.from('profiles').select('*').eq('nick_key', savedKey).maybeSingle();
+      const savedId = localStorage.getItem("stories_profile_id");
+      if (savedId) {
+        const { data } = await sb.from("profiles").select("*").eq("id", savedId).maybeSingle();
         if (data) currentProfile = data;
       }
-      renderAuthState();
+      renderAuth();
       await loadFeed();
     })();
   </script>
