@@ -26,7 +26,6 @@
       min-height: 100vh;
     }
 
-    /* Новогодняя гирлянда сверху */
     .garland {
       position: sticky;
       top: 0;
@@ -68,7 +67,6 @@
       50% { transform: rotate(6deg); opacity: 1; }
     }
 
-    /* Слой снега */
     .snow-layer {
       position: fixed;
       inset: 0;
@@ -255,7 +253,6 @@
     <main id="feed"></main>
   </div>
 
-  <!-- Модалка причины жалобы -->
   <div id="reportModal" class="modal-backdrop" role="dialog" aria-modal="true">
     <div class="card" style="width:100%;max-width:420px;margin:0;">
       <h3 style="margin:0 0 10px;">Причина жалобы</h3>
@@ -289,9 +286,33 @@
       }[ch]));
     }
 
-    async function hashPin(pin) {
-      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(pin));
+    async function sha256Hex(text) {
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
       return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    async function verifyPin(pin, profile) {
+      const candidates = [pin];
+      if (profile?.salt) {
+        const s = String(profile.salt);
+        const nk = String(profile.nick_key || "");
+        candidates.push(
+          s + pin,
+          pin + s,
+          `${s}:${pin}`,
+          `${pin}:${s}`,
+          `${nk}:${s}:${pin}`,
+          `${s}${nk}${pin}`
+        );
+      }
+      for (const candidate of candidates) {
+        if ((await sha256Hex(candidate)) === profile.pin_hash) return true;
+      }
+      return false;
+    }
+
+    function getOwnerKey(profile) {
+      return profile?.nick_key ?? profile?.id ?? "";
     }
 
     function renderAuth() {
@@ -309,31 +330,33 @@
       const nickKey = nick.toLowerCase();
       if (!nick || pin.length < 4) return alert("Введите ник и PIN (от 4 символов).");
 
-      const pinHash = await hashPin(pin);
       const { data: existing, error } = await sb.from("profiles").select("*").eq("nick_key", nickKey).maybeSingle();
       if (error) return alert("Ошибка входа: " + error.message);
 
       if (existing) {
-        if (existing.pin_hash !== pinHash) return alert("Неверный PIN-код.");
+        const ok = await verifyPin(pin, existing);
+        if (!ok) return alert("Неверный PIN-код.");
         currentProfile = existing;
       } else {
+        const salt = crypto.randomUUID();
+        const pinHash = await sha256Hex(`${salt}:${pin}`);
         const { data: created, error: insErr } = await sb
           .from("profiles")
-          .insert({ nick, nick_key: nickKey, pin_hash: pinHash })
+          .insert({ nick, nick_key: nickKey, salt, pin_hash: pinHash })
           .select()
           .single();
         if (insErr) return alert("Не удалось создать профиль: " + insErr.message);
         currentProfile = created;
       }
 
-      localStorage.setItem("stories_profile_id", currentProfile.id);
+      localStorage.setItem("stories_nick_key", currentProfile.nick_key);
       renderAuth();
       await loadFeed();
     });
 
     document.getElementById("logoutBtn").addEventListener("click", () => {
       currentProfile = null;
-      localStorage.removeItem("stories_profile_id");
+      localStorage.removeItem("stories_nick_key");
       renderAuth();
       loadFeed();
     });
@@ -346,8 +369,8 @@
       const is18 = document.getElementById("nsfwInput").checked;
       if (!title || !body) return alert("Заполните заголовок и текст.");
 
-      const { error } = await sb.from("stories").insert({
-        author_id: currentProfile.id,
+      const payload = {
+        author_nick_key: currentProfile.nick_key,
         author_nick: currentProfile.nick,
         author_avatar: currentProfile.avatar_url || null,
         title,
@@ -355,8 +378,22 @@
         kind,
         is_18: is18,
         likes: 0
-      });
-      if (error) return alert("Ошибка публикации: " + error.message);
+      };
+
+      let res = await sb.from("stories").insert(payload);
+      if (res.error && /column/i.test(res.error.message)) {
+        const fallbackPayload = {
+          author_id: currentProfile.nick_key,
+          author_nick: currentProfile.nick,
+          title,
+          body,
+          kind,
+          is_18: is18
+        };
+        res = await sb.from("stories").insert(fallbackPayload);
+      }
+
+      if (res.error) return alert("Ошибка публикации: " + res.error.message);
 
       document.getElementById("titleInput").value = "";
       document.getElementById("bodyInput").value = "";
@@ -377,16 +414,18 @@
         return;
       }
 
+      const myKey = getOwnerKey(currentProfile);
       feed.innerHTML = (stories || []).map((s) => {
-        const isOwner = currentProfile && s.author_id === currentProfile.id;
+        const storyOwner = s.author_nick_key ?? s.author_id ?? "";
+        const isOwner = Boolean(myKey) && storyOwner === myKey;
         const hidden18 = s.is_18 && !revealedSpoilers.has(s.id);
         return `
           <article class="card" data-id="${escapeHtml(s.id)}">
             <div class="story-head">
               ${s.author_avatar ? `<img class="avatar" src="${escapeHtml(s.author_avatar)}" alt="" />` : `<div class="avatar"></div>`}
               <div>
-                <div><strong>${escapeHtml(s.author_nick || "Аноним")}</strong></div>
-                <div class="muted">${new Date(s.created_at).toLocaleString("ru-RU")}</div>
+                <div><strong>${escapeHtml(s.author_nick || s.author_nick_key || "Аноним")}</strong></div>
+                <div class="muted">${s.created_at ? new Date(s.created_at).toLocaleString("ru-RU") : ""}</div>
               </div>
               <div class="badges">
                 <span class="badge">${s.kind === "fiction" ? "Выдуманная" : "Реальная"}</span>
@@ -420,8 +459,9 @@
       if (likeBtn) {
         const id = likeBtn.dataset.like;
         const current = Number(likeBtn.textContent.replace(/\D+/g, "")) || 0;
-        await sb.from("stories").update({ likes: current + 1 }).eq("id", id);
-        return loadFeed();
+        const { error } = await sb.from("stories").update({ likes: current + 1 }).eq("id", id);
+        if (!error) await loadFeed();
+        return;
       }
 
       const reportBtn = e.target.closest("[data-report]");
@@ -434,11 +474,11 @@
       const delBtn = e.target.closest("[data-delete]");
       if (delBtn && currentProfile) {
         if (!confirm("Удалить эту историю?")) return;
-        const { error } = await sb
-          .from("stories")
-          .delete()
-          .eq("id", delBtn.dataset.delete)
-          .eq("author_id", currentProfile.id);
+        const myKey = getOwnerKey(currentProfile);
+        let { error } = await sb.from("stories").delete().eq("id", delBtn.dataset.delete).eq("author_nick_key", myKey);
+        if (error && /column/i.test(error.message)) {
+          ({ error } = await sb.from("stories").delete().eq("id", delBtn.dataset.delete).eq("author_id", myKey));
+        }
         if (error) return alert("Не удалось удалить: " + error.message);
         await loadFeed();
       }
@@ -468,7 +508,6 @@
       alert("Жалоба отправлена.");
     });
 
-    // Снег с сохранением состояния
     (() => {
       const layer = document.getElementById("snowLayer");
       const btn = document.getElementById("snowToggle");
@@ -501,9 +540,9 @@
     })();
 
     (async () => {
-      const savedId = localStorage.getItem("stories_profile_id");
-      if (savedId) {
-        const { data } = await sb.from("profiles").select("*").eq("id", savedId).maybeSingle();
+      const savedNickKey = localStorage.getItem("stories_nick_key");
+      if (savedNickKey) {
+        const { data } = await sb.from("profiles").select("*").eq("nick_key", savedNickKey).maybeSingle();
         if (data) currentProfile = data;
       }
       renderAuth();
